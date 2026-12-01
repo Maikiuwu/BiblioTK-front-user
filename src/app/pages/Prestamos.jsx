@@ -14,7 +14,6 @@ import {
 } from "bibliotk-ui";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { listMateriales } from "../../service/MaterialesService.js";
 import {
 	cancelMiPrestamo,
 	listMisPrestamos,
@@ -247,7 +246,7 @@ function PrestamoItem({ prestamo, material, recogida, delay, onCancelar }) {
 	);
 }
 
-function Seccion({ titulo, prestamos, portadas, recogida, delayInicial, onCancelar }) {
+function Seccion({ titulo, prestamos, recogida, delayInicial, onCancelar }) {
 	return (
 		<section aria-label={titulo} className="mt-10">
 			<h2 className="font-display text-2xl font-extrabold tracking-[-0.035em] text-pine-950">
@@ -258,7 +257,7 @@ function Seccion({ titulo, prestamos, portadas, recogida, delayInicial, onCancel
 					<PrestamoItem
 						key={prestamo.id}
 						prestamo={prestamo}
-						material={portadas.get(prestamo.materialId)}
+						material={prestamo.material}
 						recogida={recogida}
 						delay={delayInicial + Math.min(index, 8) * 40}
 						onCancelar={onCancelar}
@@ -272,18 +271,16 @@ function Seccion({ titulo, prestamos, portadas, recogida, delayInicial, onCancel
 function Prestamos() {
 	const [status, setStatus] = useState("loading");
 	const [datos, setDatos] = useState({ prestamos: [], recogida: "", maximo: 0 });
-	const [portadas, setPortadas] = useState(() => new Map());
 	const [error, setError] = useState("");
 	const [aCancelar, setACancelar] = useState(null);
 	const [aviso, setAviso] = useState("");
 
 	// Solo actualiza el estado al responder: el "cargando" inicial ya viene del useState.
-	// Las portadas salen del catálogo (MaterialesBiblioTK); si no responde, se muestran vacías
+	// Una sola consulta GraphQL trae los préstamos con la portada de cada material
 	const cargar = useCallback(() => {
-		Promise.all([listMisPrestamos(), listMateriales().catch(() => [])])
-			.then(([misPrestamos, materiales]) => {
+		listMisPrestamos()
+			.then((misPrestamos) => {
 				setDatos(misPrestamos);
-				setPortadas(new Map(materiales.map((material) => [material.id, material])));
 				setStatus("ready");
 			})
 			.catch((loadError) => {
@@ -321,8 +318,9 @@ function Prestamos() {
 		);
 		setDatos((actuales) => ({
 			...actuales,
+			// Se combina: la respuesta de cancelar (REST) no trae la portada (`material`)
 			prestamos: actuales.prestamos.map((prestamo) =>
-				prestamo.id === actualizado.id ? actualizado : prestamo,
+				prestamo.id === actualizado.id ? { ...prestamo, ...actualizado } : prestamo,
 			),
 		}));
 	}
@@ -426,7 +424,6 @@ function Prestamos() {
 						<Seccion
 							titulo="En curso"
 							prestamos={enCurso}
-							portadas={portadas}
 							recogida={datos.recogida}
 							delayInicial={100}
 							onCancelar={setACancelar}
@@ -436,7 +433,6 @@ function Prestamos() {
 						<Seccion
 							titulo="Historial"
 							prestamos={historial}
-							portadas={portadas}
 							recogida={datos.recogida}
 							delayInicial={160}
 							onCancelar={setACancelar}

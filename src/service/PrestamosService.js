@@ -46,13 +46,85 @@ export async function createPrestamo(materialId) {
 	);
 }
 
-// Devuelve { prestamos, recogida, maximo }
+// GraphQL (POST /PrestamosBiblioTK/graphql): una sola petición trae los préstamos, la portada de
+// cada material y las reglas. Antes eran GET /Prestamos/mios más el catálogo entero para las portadas
+const consultaMisPrestamos = /* GraphQL */ `
+	query MisPrestamos {
+		misPrestamos {
+			id
+			prestamoId
+			estado
+			fechaSolicitud
+			fechaRespuesta
+			fechaPrestamo
+			fechaDevolucionEsperada
+			fechaDevolucionReal
+			fechaCancelacion
+			observaciones
+			material {
+				id
+				titulo
+				autor
+				imagenUrl
+				imagenLocal
+			}
+		}
+		reglasPrestamo {
+			recogida
+			maximo
+			dias
+		}
+	}
+`;
+
+async function consultarGraphQL(query, variables, fallbackMessage) {
+	const data = await requestPrestamos(
+		"/graphql",
+		{
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ query, variables }),
+		},
+		fallbackMessage,
+	);
+
+	// GraphQL responde 200 aunque un campo falle: los errores vienen en "errors"
+	if (data.errors?.length) {
+		const error = new Error(data.errors[0].message ?? fallbackMessage);
+		error.status = data.errors[0].extensions?.http?.status;
+		throw error;
+	}
+
+	return data.data;
+}
+
+// Los ID de GraphQL llegan como texto: se pasan a número para que coincidan con los de REST
+// (cancelar devuelve el préstamo por REST)
+function comoNumero(id) {
+	return id == null ? null : Number(id);
+}
+
+// Devuelve { prestamos, recogida, maximo, dias }, con la misma forma plana de antes
+// (materialTitulo, materialAutor…) más `material`, que trae la portada
 export async function listMisPrestamos() {
-	return requestPrestamos(
-		"/Prestamos/mios",
+	const { misPrestamos, reglasPrestamo } = await consultarGraphQL(
+		consultaMisPrestamos,
 		{},
 		"No se pudieron obtener tus préstamos.",
 	);
+
+	return {
+		...reglasPrestamo,
+		prestamos: misPrestamos.map(({ material, ...prestamo }) => ({
+			...prestamo,
+			id: comoNumero(prestamo.id),
+			prestamoId: comoNumero(prestamo.prestamoId),
+			materialId: comoNumero(material.id),
+			materialTitulo: material.titulo,
+			materialAutor: material.autor,
+			material,
+		})),
+	};
 }
 
 // Solo solicitudes (SOLICITADO) y préstamos ACTIVO del propio lector; devuelve el préstamo cancelado

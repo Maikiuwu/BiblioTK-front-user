@@ -3,7 +3,7 @@
 Parte del sistema BiblioTK (ver `../CLAUDE.md`). Inicio, catálogo con préstamos, "Mis préstamos" y perfil para el rol `usuario`. React 19 + React Router 7 + Vite 8 + Tailwind CSS 4 + Zod (validación del perfil).
 
 - **Arranque:** `npm run dev` → http://localhost:5173 (`VITE_PORT` en `.env.local`; `vite.config.js` lo lee con `loadEnv`)
-- **Docker:** `Dockerfile` en dos etapas (compila con Vite → nginx sin root con `nginx.conf`). Las `VITE_*` quedan fijas al compilar: por defecto, detrás del gateway de `../InfraBiblioTK` (rutas relativas, un solo origen) y con la subruta `/lector/`. `VITE_BASE` es esa subruta (`base` de Vite y `basename` del router; en desarrollo, `/`).
+- **Docker:** `Dockerfile` compila con Vite y produce un artefacto `/dist` en `scratch`, sin servidor propio; el único nginx es el gateway de `../InfraBiblioTK`. Las `VITE_*` quedan fijas al compilar: por defecto, detrás del gateway de `../InfraBiblioTK` (rutas relativas, un solo origen) y con la subruta `/lector/`. `VITE_BASE` es esa subruta (`base` de Vite y `basename` del router; en desarrollo, `/`).
 - **Librería de interfaz:** `bibliotk-ui` **de npm** (`^0.4.0`, publicada desde el repo `UiBiblioTK`), con JS y CSS ya compilados. `CoverImage` viene de ahí. Usar solo lo que exporta npm.
 - **CSS:** `src/app/styles/globals.css`, enlazado con `<link>` en `index.html` (no se importa desde `main.jsx`): fuentes + `bibliotk-ui/styles.css` + solo `theme` y `utilities` de Tailwind. Ver `../UiBiblioTK/CLAUDE.md`.
 - **Íconos:** un import por ícono (`@phosphor-icons/react/Books`); ESLint prohíbe el paquete entero. `IconContext` sale de `@phosphor-icons/react/dist/lib/context`.
@@ -29,7 +29,7 @@ src/
     NotificacionesService.js # conectarNotificaciones → :3006 (Socket.IO)
     ProfileService.js     # getProfile, updateProfile, deleteAccount → :3002 (PerfilBiblioTK)
     MaterialesService.js  # listMateriales → :3003 (MaterialesBiblioTK, lectura pública)
-    PrestamosService.js   # createPrestamo, listMisPrestamos → :3005 (PrestamosBiblioTK)
+    PrestamosService.js   # createPrestamo, cancelMiPrestamo (REST) y listMisPrestamos (GraphQL) → :3005 (PrestamosBiblioTK)
 ```
 
 Variables opcionales (`.env.local`): `VITE_PORT`, `VITE_NOTIFICACIONES_URL`, `VITE_LOGIN_APP_URL`, `VITE_SESSION_URL`, `VITE_LOGOUT_URL`, `VITE_PROFILE_URL`, `VITE_MATERIALES_URL`, `VITE_PRESTAMOS_URL`. Sin ellas se usan los valores por defecto de cada servicio.
@@ -37,7 +37,7 @@ Variables opcionales (`.env.local`): `VITE_PORT`, `VITE_NOTIFICACIONES_URL`, `VI
 ## Préstamos
 
 - **Catálogo:** "Pedir préstamo" → "Enviar solicitud" llama a `POST /Prestamos`, que solo deja la **solicitud** (`SOLICITADO`, el material queda apartado). El diálogo pasa a "¡Solicitud enviada!": hay que esperar a que un bibliotecario la apruebe antes de ir por el libro; el aviso de la campana dice cuándo recogerlo en **el Poli, baños P40, sexto piso** (el lugar lo manda el backend en `recogida`). Si el backend rechaza (vencidos, máximo de 3, ya apartado) el mensaje sale en el mismo diálogo.
-- **Mis préstamos:** lee `GET /Prestamos/mios`; las portadas salen del catálogo (`listMateriales`) por `materialId`. Estados: "Esperando aprobación" (se puede cancelar la solicitud), "Aprobado" (con el lugar de recogida y la fecha de devolución), "Vencido", y en el historial "Devuelto", "Cancelado" y "Rechazado" (con el motivo). La lista se recarga sola cuando llega una notificación de préstamos (evento `bibliotk:notificacion`).
+- **Mis préstamos:** una sola consulta GraphQL (`POST /PrestamosBiblioTK/graphql`, `misPrestamos` + `reglasPrestamo`) trae los préstamos con la portada de cada material; ya no se pide el catálogo entero. `listMisPrestamos` devuelve la misma forma plana de antes (`materialTitulo`, `materialAutor`, `materialId`, `id` y `prestamoId` como número) más `material` para `CoverImage`. Cancelar sigue por REST y su respuesta se combina con el préstamo de la lista (no trae `material`). Estados: "Esperando aprobación" (se puede cancelar la solicitud), "Aprobado" (con el lugar de recogida y la fecha de devolución), "Vencido", y en el historial "Devuelto", "Cancelado" y "Rechazado" (con el motivo). La lista se recarga sola cuando llega una notificación de préstamos (evento `bibliotk:notificacion`).
 
 ## Perfil
 
